@@ -4,6 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Squelch: acid bass line</title>
+<meta name="theme-color" content="#2747D6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Squelch">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:ital,wght@0,500;0,600;0,700;1,800&display=swap" rel="stylesheet">
@@ -55,12 +63,22 @@ input[type=range]{accent-color:var(--butter);height:28px;min-width:0}
 .seg.tight button{padding:8px 0;min-width:32px}
 .lbl{font-size:14px;color:var(--chalk-dim)}
 
+/* each section has its own colour; everything inside picks it up from these variables */
+.fxrow{--well:#343B52;--panel:#48506C;--raised:#5D6787}
+#padWrap{--well:#0C1440;--panel:#222E70;--raised:#34428F}
+#mixer{--well:#6E1F5E;--panel:#8C2A78;--raised:#A83A91}
+#instBass{--well:#185C33;--panel:#237A45;--raised:#2F9655}
+#instDrums{--well:#8A3B0E;--panel:#A84B16;--raised:#C45E22}
+#instChords{--well:#4C2390;--panel:#6334B3;--raised:#7A48CF}
+#instPiano{--well:#0D5C63;--panel:#137780;--raised:#1C929C}
+
 /* floating transport */
 .float{position:fixed;right:16px;z-index:40;bottom:calc(16px + env(safe-area-inset-bottom,0px))}
 .play{background:var(--chalk);color:var(--ink);font-weight:700;font-size:19px;height:56px;border-radius:28px;padding:0 24px;display:flex;align-items:center;gap:10px;box-shadow:0 6px 20px rgba(12,20,64,.45)}
 .play .lamp{width:12px;height:12px;border-radius:50%;background:var(--ink);opacity:.25}
 .play.on{background:var(--red)}
 .play.on .lamp{opacity:1}
+.sndmsg{position:fixed;left:16px;right:16px;z-index:41;bottom:calc(84px + env(safe-area-inset-bottom,0px));max-width:420px;margin-left:auto;background:var(--chalk);color:var(--ink);border-radius:12px;padding:10px 14px;font-weight:600;box-shadow:0 6px 20px rgba(12,20,64,.45)}
 
 /* knob row */
 .fxrow{margin-top:14px;padding:10px 12px 12px;border-radius:14px;background:var(--well)}
@@ -124,7 +142,7 @@ input[type=range]{accent-color:var(--butter);height:28px;min-width:0}
 .step.rest .note{color:var(--chalk-dim);font-weight:500}
 .step.slide::after{content:"";position:absolute;bottom:-1px;left:55%;right:-7px;height:4px;border-radius:2px;background:var(--chalk);z-index:1}
 .step.sel{outline:2.5px solid var(--chalk);outline-offset:1.5px}
-.step.play{box-shadow:inset 0 0 0 3px var(--red)}
+.step.play{box-shadow:inset 0 0 0 3px var(--red),inset 0 0 0 5px var(--ink)}
 .cstep .note{font-size:13px}
 
 /* editors inside panels */
@@ -166,7 +184,7 @@ input[type=range]{accent-color:var(--butter);height:28px;min-width:0}
 .dcell{position:relative}
 .dcell.on{background:var(--chalk);box-shadow:none}
 .dcell.acc.on{background:var(--butter)}
-.dcell.play{box-shadow:inset 0 0 0 3px var(--red)}
+.dcell.play{box-shadow:inset 0 0 0 3px var(--red),inset 0 0 0 5px var(--ink)}
 
 /* piano roll */
 .roll{max-height:300px;overflow:auto;border-radius:10px;background:var(--panel);-webkit-overflow-scrolling:touch}
@@ -422,6 +440,7 @@ details p{margin:8px 0 0;max-width:68ch}
   </details>
 </div>
 
+<p class="sndmsg" id="sndMsg" role="status" hidden>No sound yet. Tap Play again. On an iPhone, also turn off silent mode and turn the volume up.</p>
 <div class="float"><button class="play" id="play" aria-pressed="false"><span class="lamp"></span><span id="playTxt">Play</span></button></div>
 <script>
 (function(){
@@ -991,18 +1010,41 @@ function tick(){
     if(stepIdx>=state.patterns[playSlot].len*16) stepIdx=0;
   }
 }
+/* phones: unlock audio on a real tap, and keep it playing when an iPhone's silent switch is on */
+var IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+var unlocked=false, silentEl=null;
+function unlockAudio(){
+  if(!initAudio()) return;
+  if(ac.state!=='running'){ try{ var r=ac.resume(); if(r&&r.catch) r.catch(function(){}); }catch(e){} }
+  if(IOS&&!silentEl){
+    /* a silent HTML audio loop moves the page into the playback category, so the silent switch no longer mutes it */
+    try{
+      silentEl=new Audio(URL.createObjectURL(new Blob([encodeWav24(new Float32Array(4410),44100)],{type:'audio/wav'})));
+      silentEl.loop=true; silentEl.setAttribute('playsinline','');
+    }catch(e){silentEl=null;}
+  }
+  if(silentEl&&silentEl.paused){ var sp=silentEl.play(); if(sp&&sp.catch) sp.catch(function(){}); }
+  if(unlocked) return;
+  unlocked=true;
+  /* one silent sample played inside the tap, which some phones need before they allow sound */
+  try{ var b=ac.createBuffer(1,1,ac.sampleRate), s=ac.createBufferSource(); s.buffer=b; s.connect(ac.destination); s.start(0); }catch(e){}
+}
+['touchend','click','keydown'].forEach(function(ev){
+  document.addEventListener(ev,function(){ if(!ac||ac.state!=='running'||(silentEl&&silentEl.paused)) unlockAudio(); },{capture:true,passive:true});
+});
+var sndT=null;
 function start(){
   if(!initAudio()){alert('This browser can’t play audio from a web page.');return;}
-  var go=function(){
-    if(playing) return;
-    playing=true; stepIdx=0; firstStep=true; playSlot=state.cur; uiQueue=[];
-    seqLive.gateHeld=false; seqLive.accCap=0;
-    nextTime=ac.currentTime+.06;
-    timer=setInterval(tick,25); tick();
-    setPlayUI(); requestAnimationFrame(frame);
-  };
-  var p=ac.resume();
-  if(p&&p.then) p.then(go,go); else go();
+  unlockAudio();
+  if(playing) return;
+  /* start straight away: on iPhones resume() can stay pending after a call or an app switch */
+  playing=true; stepIdx=0; firstStep=true; playSlot=state.cur; uiQueue=[];
+  seqLive.gateHeld=false; seqLive.accCap=0;
+  nextTime=ac.currentTime+.06;
+  timer=setInterval(tick,25); tick();
+  setPlayUI(); requestAnimationFrame(frame);
+  clearTimeout(sndT);
+  sndT=setTimeout(function(){ $('sndMsg').hidden=!(playing&&ac.state!=='running'); },800);
 }
 function stop(){
   if(!playing) return;
@@ -1011,6 +1053,7 @@ function stop(){
   V.amp.gain.cancelScheduledValues(now); V.amp.gain.setTargetAtTime(0,now,.01);
   V.osc.frequency.cancelScheduledValues(now);
   seqLive.gateHeld=false; uiQueue=[];
+  clearTimeout(sndT); $('sndMsg').hidden=true;
   setPlayUI(); showPlayhead(-1,-1);
 }
 function preview(s){
@@ -1033,9 +1076,12 @@ function frame(){
   var now=ac.currentTime, cur=null;
   while(uiQueue.length&&uiQueue[0].t<=now){cur=uiQueue.shift();}
   if(cur) showPlayhead(cur.i,cur.slot);
+  if(ac.state==='running'&&!$('sndMsg').hidden) $('sndMsg').hidden=true;
   requestAnimationFrame(frame);
 }
-document.addEventListener('visibilitychange',function(){ if(document.hidden) stop(); });
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden){ stop(); if(silentEl) silentEl.pause(); }
+});
 
 /* ---------- export ---------- */
 function renderLoop(slots){
@@ -1079,10 +1125,22 @@ function renderLoop(slots){
 }
 var dlP=(window.claude&&window.claude.use)?window.claude.use('downloads').catch(function(){return null;}):Promise.resolve(null);
 function saveFile(name,blob){
-  return dlP.then(function(dl){
-    if(dl) return dl.save({filename:name,data:blob});
+  function download(){
     var a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name;
     document.body.appendChild(a); a.click(); a.remove();
+  }
+  return dlP.then(function(dl){
+    if(dl) return dl.save({filename:name,data:blob});
+    /* on a phone, open the share sheet so the file can go to Files, Drive, AirDrop or another app */
+    var f=null;
+    try{ f=new File([blob],name,{type:blob.type}); }catch(e){}
+    if(f&&navigator.canShare&&navigator.share&&navigator.canShare({files:[f]})){
+      return navigator.share({files:[f],title:name}).catch(function(e){
+        if(e&&e.name==='AbortError'){ var d=new Error('declined'); d.code='declined'; throw d; }
+        download();   /* the share sheet wasn't allowed here, so save it the ordinary way */
+      });
+    }
+    download();
   });
 }
 function doExport(){
@@ -2062,6 +2120,10 @@ bpmEl.value=state.bpm; $('bpmOut').textContent=state.bpm+' bpm';
 renderWave(); drawPuck(); render();
 $('roll').scrollTop=5*(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--row'))||26);
 })();
+/* installed app: keep a copy on the phone so it opens without a connection */
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+  window.addEventListener('load',function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
+}
 </script>
 </body>
 </html>
