@@ -1,6 +1,6 @@
 /* Squelch offline helper: keeps the app's files on the phone so it opens without a connection.
    Change VERSION whenever index.html changes, so phones pick up the new copy. */
-var VERSION = 'squelch-1';
+var VERSION = 'squelch-2';
 var FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {

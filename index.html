@@ -105,22 +105,24 @@ input[type=range]{accent-color:var(--butter);height:28px;min-width:0}
 .pw[aria-pressed=false] i{background:transparent;box-shadow:inset 0 0 0 2px var(--chalk-dim)}
 .lane{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:8px}
 
-/* mixer */
-.mixer{margin-top:14px;padding:6px 12px 8px;border-radius:14px;background:var(--well)}
-.mch{padding:8px 0}
-.mch+.mch{border-top:1px solid var(--panel)}
-.mrow{display:flex;align-items:center;gap:8px}
-.mrow .mname{flex:0 0 56px;font-weight:700;font-size:17px}
-.mrow .vol{flex:1}
-.mrow .flat,.mrow .solo{background:var(--panel);border-radius:8px;padding:8px 9px;font-weight:600;font-size:14px;flex:0 0 auto}
-.mrow .solo[aria-pressed=true]{background:var(--butter);color:var(--ink)}
-.meq{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 10px;margin-top:4px}
-.meq label{display:flex;flex-direction:column;font-size:13px;color:var(--chalk-dim);min-width:0}
-.meq label b{color:var(--chalk);font-weight:600}
-.meq input{width:100%}
+/* mixer: four channel strips side by side, with vertical EQ sliders and faders */
+.mixer{margin-top:14px;padding:10px 8px;border-radius:14px;background:var(--well)}
+.mchs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.mch{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0;padding:8px 4px 10px;border-radius:10px;background:var(--panel)}
+.mch .mname{font-weight:700;font-size:16px}
+.mbtns{display:flex;flex-wrap:wrap;justify-content:center;gap:4px}
+.mbtns .pw{width:34px;height:34px;background:var(--well)}
+.mch .solo,.mch .flat{background:var(--well);border-radius:8px;padding:7px 8px;font-weight:600;font-size:13px}
+.mch .solo[aria-pressed=true]{background:var(--butter);color:var(--ink)}
+.meq{display:flex;justify-content:center;gap:2px;width:100%}
+.meq label,.mfad{display:flex;flex:1;flex-direction:column;align-items:center;gap:4px;min-width:0;font-size:12px;color:var(--chalk-dim)}
+.meq label b{min-height:15px;color:var(--chalk);font-weight:600;font-size:12px}
+.mixer input.vert{writing-mode:vertical-lr;direction:rtl;width:26px;height:96px;margin:0;touch-action:none}
+.mixer input.vert.vol{height:150px}
 @media (min-width:700px){
-  .mchs{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}
-  .mch:nth-child(2){border-top:0}
+  .mchs{grid-template-columns:repeat(4,minmax(0,150px));justify-content:start}
+  .mixer input.vert{height:110px}
+  .mixer input.vert.vol{height:170px}
 }
 
 /* bass steps */
@@ -427,7 +429,7 @@ details p{margin:8px 0 0;max-width:68ch}
     <p>Key: pick a root note and a scale, for example A♯ and Minor. Only the notes in that scale can be played on the bass keys, the chord roots and the piano roll, and Rnd only uses them. Chord types that don't fit the scale are greyed out. Changing the key moves any notes outside it to the nearest note in the scale (Undo puts them back). Choose All notes to turn the lock off. Tune shifts everything after this, so leave it at 0 if you want the key to stay as shown.</p>
     <p>Bass: tap a step, then tap a key to set its note. Tap the selected step again to clear it. Accent makes a step louder and brighter, slide glides into the next step, and rest silences it.</p>
     <p>Drums: an 11-piece kit in the 909 style. Tap a cell to add or remove a hit, and use the slider beside each drum to set its volume. The Accent row at the top works like the accent on a 909: every drum that hits on a marked step plays louder, and the slider beside it sets how much louder.</p>
-    <p>Mixer: the panel above Bass has one channel for each instrument, with an on/off button, a volume slider, a Solo button and a three-band EQ. Solo plays only the soloed channels; more than one can be soloed at once, a channel that is off stays silent, and solo is cleared when a session is opened. Low is a shelf at 150 Hz, Mid is a bell at 1 kHz and High is a shelf at 5 kHz, each with 12 dB of cut or boost. The sliders snap to the middle, which is 0 dB, and Flat resets that channel. The EQ sits after drive and delay, and exported mixes and stems include it. The Mixer button (top right) hides or shows the panel.</p>
+    <p>Mixer: the panel above Bass has one channel for each instrument, with an on/off button, a volume slider, a Solo button and a three-band EQ. Solo plays only the soloed channels; more than one can be soloed at once, a channel that is off stays silent, and solo is cleared when a session is opened. Each channel is a strip with the EQ above a vertical volume fader; drag a slider up to raise it. Lo is a shelf at 150 Hz, Mid is a bell at 1 kHz and Hi is a shelf at 5 kHz, each with 12 dB of cut or boost, and the number above each one is its setting in dB. The sliders snap to the middle, which is 0 dB, and Flat resets that channel. The EQ sits after drive and delay, and exported mixes and stems include it. The Mixer button (top right) hides or shows the panel.</p>
     <p>Volume: the Volume knob in the knob row and the slider in each instrument's header both set that instrument's level only. Master sets the level of everything.</p>
     <p>Filter: Drums, Chords and Piano each have Cutoff and Resonance knobs in the knob row. Cutoff fully up and Resonance at zero leaves the sound unchanged. Both respond while notes are playing, and both can be assigned to the XY pad.</p>
     <p>Chords: tap a step, pick a root note and a chord type. Hold sustains until the next chord. Tap the selected step again to remove it.</p>
@@ -1903,20 +1905,22 @@ $('padBtn').addEventListener('click',function(){
 });
 
 /* mixer: one channel per instrument with on/off, volume and a 3-band EQ */
-var EQBANDS=['Low','Mid','High'];
-function eqDb(v){var d=Math.round((v-.5)*24);return (d>0?'+':'')+d+' dB';}
+var EQBANDS=['Low','Mid','High'], EQSHORT=['Lo','Mid','Hi'];
+function eqDb(v){var d=Math.round((v-.5)*24);return (d>0?'+':d<0?'−':'')+Math.abs(d);}
 [['bass','Bass','blevel'],['drums','Drums','drums'],['chords','Chords','clevel'],['piano','Piano','plevel']].forEach(function(c){
   var ch=document.createElement('div'); ch.className='mch';
-  var h='<div class="mrow"><button class="pw" data-m="'+c[0]+'" aria-label="'+c[1]+' on or off"><i></i></button>'+
-    '<span class="mname">'+c[1]+'</span>'+
-    '<input class="vol" type="range" min="0" max="1" step="0.01" data-lv="'+c[2]+'" aria-label="'+c[1]+' volume">'+
-    '<button class="solo" data-solo="'+c[0]+'" aria-pressed="false" aria-label="Solo '+c[1]+'">Solo</button>'+
-    '<button class="flat" data-flat="'+c[0]+'" aria-label="Reset '+c[1]+' EQ">Flat</button></div><div class="meq">';
+  var h='<span class="mname">'+c[1]+'</span>'+
+    '<div class="mbtns"><button class="pw" data-m="'+c[0]+'" aria-label="'+c[1]+' on or off"><i></i></button>'+
+    '<button class="solo" data-solo="'+c[0]+'" aria-pressed="false" aria-label="Solo '+c[1]+'">Solo</button></div>'+
+    '<div class="meq">';
   EQIDS[c[0]].forEach(function(id,j){
-    h+='<label><span>'+EQBANDS[j]+' <b data-eqv="'+id+'"></b></span>'+
-      '<input class="eq" type="range" min="0" max="1" step="0.01" data-lv="'+id+'" aria-label="'+c[1]+' EQ '+EQBANDS[j].toLowerCase()+'"></label>';
+    h+='<label><b data-eqv="'+id+'"></b>'+
+      '<input class="eq vert" type="range" min="0" max="1" step="0.01" data-lv="'+id+'" aria-orientation="vertical" aria-label="'+c[1]+' EQ '+EQBANDS[j].toLowerCase()+', in dB">'+
+      '<span>'+EQSHORT[j]+'</span></label>';
   });
-  ch.innerHTML=h+'</div>'; $('mchs').appendChild(ch);
+  h+='</div><button class="flat" data-flat="'+c[0]+'" aria-label="Reset '+c[1]+' EQ">Flat</button>'+
+    '<label class="mfad"><input class="vol vert" type="range" min="0" max="1" step="0.01" data-lv="'+c[2]+'" aria-orientation="vertical" aria-label="'+c[1]+' volume"><span>Volume</span></label>';
+  ch.innerHTML=h; $('mchs').appendChild(ch);
 });
 document.addEventListener('click',function(e){
   var b=e.target.closest('[data-flat]'); if(!b) return;
